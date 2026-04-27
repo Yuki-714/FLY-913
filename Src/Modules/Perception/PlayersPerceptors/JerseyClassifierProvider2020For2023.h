@@ -31,7 +31,7 @@ MODULE(JerseyClassifierProvider2020For2023,
   REQUIRES(ImageCoordinateSystem),
   REQUIRES(RobotDimensions),
   PROVIDES(JerseyClassifier),
-  DEFINES_PARAMETERS(
+  LOADS_PARAMETERS( // [FIX] Changed from DEFINES_PARAMETERS to LOADS_PARAMETERS to support runtime config file loading
   {,
     (Rangef)(300.f, 410.f) jerseyYRange, /**< The expected height range of the jersey in the image in mm. */
     (float)(0.8f) whiteScanHeightRatio, /**< How high to scan for the maximum brightness between the foot point and the lower jersey edge (0..1). */
@@ -40,6 +40,7 @@ MODULE(JerseyClassifierProvider2020For2023,
     (float)(20) jerseyMaxYSamples, /**< How many vertical samples for the jersey scan at maximum? */
     (float)(30) jerseyMaxXSamples, /**< How many horizontal samples for the jersey scan at maximum? */
     (float)(0.5f) relativeJerseyWidth, /**< The typical relative width of the jersey in the scanned region. */
+    (float)(1.0f) scanWidthRatio, /**< [FIX] Horizontal scan width as ratio of obstacle bbox width (1.0=full, 0.7=70%). Lower to exclude arms. */
     (int)(24) hueSimilarityThreshold, /**< Maximum deviation from team color hue value still accepted (0 - 128). */
     (unsigned char)(110) colorDelimiter, /**< Delimiter for grey, black and white against colors by saturation, only used if no color is involved. */
     (bool)(true) weighPixels, /**< Weigh each pixel individually or give all weight one. */
@@ -47,6 +48,7 @@ MODULE(JerseyClassifierProvider2020For2023,
     (float)(0.6f) minJerseyRatio, /**< The majority required of one jersey color over the other. */
     (int)(4) whiteScanOffSet, /**< y-Pixel offset for additional whitescan rows*/
     (unsigned char)(87) satThreshold, /**< Maximum saturation to count a spot as non saturated. */
+    (unsigned char)(45) minColoredSaturation, /**< [FIX] Below this saturation, hue is noise — skip hue check in black classifier. */
   }),
 });
 

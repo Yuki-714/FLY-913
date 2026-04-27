@@ -26,6 +26,7 @@ tags
 Thumbs.db
 /Build
 /Config/Images
+/Config/Logs
 /Config/Scenes/Includes/connect.con
 /Config/Scenes/Includes/replay.con
 /Make/Hooks/gitpath

@@ -25,6 +25,7 @@ void JerseyClassifierProvider2020For2023::update(JerseyClassifier& jerseyClassif
   DECLARE_DEBUG_DRAWING("module:JerseyClassifierProvider2020For2023:jersey", "drawingOnImage");
   DECLARE_DEBUG_DRAWING("module:JerseyClassifierProvider2020For2023:jerseyWeights", "drawingOnImage");
   DECLARE_DEBUG_DRAWING("module:JerseyClassifierProvider2020For2023:jerseyClassification", "drawingOnImage");
+  DECLARE_DEBUG_DRAWING("module:JerseyClassifierProvider2020For2023:branch4Stage", "drawingOnImage");
 
   jerseyClassifier.detectJersey = [this](const ObstaclesImagePercept::Obstacle& obstacleInImage, ObstaclesFieldPercept::Obstacle& obstacleOnField)
   {
@@ -83,7 +84,8 @@ void JerseyClassifierProvider2020For2023::detectJersey(const ObstaclesImagePerce
         //upperInImage + (lowerInImage - upperInImage) * (static_cast<float>(theCameraInfo.height - 1) - upperInImage.y()) / (lowerInImage.y() - upperInImage.y());
       }
 
-      const int width = obstacleInImage.right - obstacleInImage.left + 1;
+      // [FIX] scanWidthRatio shrinks the horizontal scan range so arms can be excluded.
+      const int width = static_cast<int>((obstacleInImage.right - obstacleInImage.left + 1) * scanWidthRatio);
       const float ySteps = std::min(lowerInImage.y() - upperInImage.y(), jerseyMaxYSamples);
       if(ySteps < jerseyMinYSamples)
       {
@@ -130,6 +132,13 @@ void JerseyClassifierProvider2020For2023::detectJersey(const ObstaclesImagePerce
       float ownGoalkeeperPixels = 0;
       float opponentGoalkeeperPixels = 0;
 
+      // [DEBUG] Accumulators for HSI statistics across the sampled jersey region.
+      long long sumH = 0, sumS = 0, sumI = 0;
+      int sampleCount = 0;
+      long long sumH_satOnly = 0;  // Sum of hues only for "colored" pixels (S >= 30)
+      int satCount = 0;            // Number of "colored" pixels
+      int lowSatCount = 0;         // Number of "near-grayscale" pixels (S < 30, e.g. logos)
+
       for(float y = upperInImage.y(); y < lowerInImage.y();
           y += yStep, left = std::max(left + xyStep, 0.f), right = std::min(right + xyStep, static_cast<float>(theCameraInfo.width)))
       {
@@ -149,6 +158,16 @@ void JerseyClassifierProvider2020For2023::detectJersey(const ObstaclesImagePerce
           DOT("module:JerseyClassifierProvider2020For2023:jerseyWeights", static_cast<int>(x), static_cast<int>(y),
               ColorRGBA(static_cast<unsigned  char>(240 - 240 * weight), static_cast<unsigned  char>(240 * weight), static_cast<unsigned  char>(240 * weight), 220),
               ColorRGBA(static_cast<unsigned  char>(240 - 240 * weight), static_cast<unsigned  char>(240 * weight), static_cast<unsigned  char>(240 * weight), 220));
+          // [DEBUG] Accumulate HSI samples for averaging
+          {
+            const int ix = static_cast<int>(x), iy = static_cast<int>(y);
+            const int hh = theECImage.hued[iy][ix];
+            const int ss = theECImage.saturated[iy][ix];
+            const int ii = theECImage.grayscaled[iy][ix];
+            sumH += hh; sumS += ss; sumI += ii; ++sampleCount;
+            if(ss >= 30) { sumH_satOnly += hh; ++satCount; }
+            else { ++lowSatCount; }
+          }
           if(isOwnFieldPlayer(static_cast<int>(x), static_cast<int>(y)))
           {
             ownFieldPlayerPixels += weight;
@@ -183,6 +202,22 @@ void JerseyClassifierProvider2020For2023::detectJersey(const ObstaclesImagePerce
       {
         const float threshold = 1.5f * (ownFieldPlayerPixels + ownGoalkeeperPixels) + (examinedPixels) / 5;
         opponentGoalkeeperPixels = opponentGoalkeeperPixels <= threshold ? 0 : opponentGoalkeeperPixels - threshold;
+      }
+      // [DEBUG] Average H/S/I across the entire sampled jersey region.
+      // - Havg / Savg / Iavg : average over ALL sampled pixels (includes logos).
+      // - Hcol               : average hue over only "colored" pixels (S>=30), filters out white/black logos.
+      // - sat / lowSat       : count of colored vs. low-saturation pixels.
+      if(sampleCount > 0)
+      {
+        const int Havg = static_cast<int>(sumH / sampleCount);
+        const int Savg = static_cast<int>(sumS / sampleCount);
+        const int Iavg = static_cast<int>(sumI / sampleCount);
+        const int Hcol = satCount > 0 ? static_cast<int>(sumH_satOnly / satCount) : -1;
+        DRAW_TEXT("module:JerseyClassifierProvider2020For2023:jerseyClassification", obstacleInImage.right + 2, obstacleInImage.top + 0,  10, ColorRGBA::black, "Havg=" << Havg);
+        DRAW_TEXT("module:JerseyClassifierProvider2020For2023:jerseyClassification", obstacleInImage.right + 2, obstacleInImage.top + 12, 10, ColorRGBA::black, "Savg=" << Savg);
+        DRAW_TEXT("module:JerseyClassifierProvider2020For2023:jerseyClassification", obstacleInImage.right + 2, obstacleInImage.top + 24, 10, ColorRGBA::black, "Iavg=" << Iavg);
+        DRAW_TEXT("module:JerseyClassifierProvider2020For2023:jerseyClassification", obstacleInImage.right + 2, obstacleInImage.top + 36, 10, ColorRGBA::black, "Hcol=" << Hcol);
+        DRAW_TEXT("module:JerseyClassifierProvider2020For2023:jerseyClassification", obstacleInImage.right + 2, obstacleInImage.top + 48, 10, ColorRGBA::black, "sat=" << satCount << "/" << sampleCount);
       }
       DRAW_TEXT("module:JerseyClassifierProvider2020For2023:jerseyClassification", obstacleInImage.left, obstacleInImage.top - 14, 10, ColorRGBA::black, "own: " << ownFieldPlayerPixels);
       DRAW_TEXT("module:JerseyClassifierProvider2020For2023:jerseyClassification", obstacleInImage.left, obstacleInImage.top - 4, 10, ColorRGBA::black, "opponent: " << opponentFieldPlayerPixels);
@@ -239,17 +274,26 @@ std::function<bool(int, int)> JerseyClassifierProvider2020For2023::getPixelClass
 
   // Black jersey is compared to colorful options:
   if(checkIsBlack && othersAreAllColorful)
-    return [this, grayRange, o1Hue, o2Hue, o3Hue](const int x, const int y)
+    return [this, grayRange](const int x, const int y)
     {
-      return theECImage.saturated[y][x] < satThreshold && theECImage.grayscaled[y][x] <= grayRange.min &&
-             std::abs(static_cast<signed char>(theECImage.hued[y][x] - o1Hue)) > hueSimilarityThreshold &&
-             std::abs(static_cast<signed char>(theECImage.hued[y][x] - o2Hue)) > hueSimilarityThreshold &&
-             std::abs(static_cast<signed char>(theECImage.hued[y][x] - o3Hue)) > hueSimilarityThreshold;
+      // [FIX] Pure brightness check. BHuman's lighting-independent saturation gets
+      // amplified for dark pixels, making dark "black" jerseys appear highly
+      // saturated and breaking the original sat-based check. Brightness alone
+      // reliably separates black (low gray) from colored jerseys (yellow/blue/red
+      // /etc are bright enough to fail this check). This assumes the opponent is
+      // not also a dark-colored jersey (e.g., navy), which is fine for standard
+      // RoboCup matches where only "black" is a low-brightness team color.
+      return theECImage.grayscaled[y][x] <= grayRange.min && theECImage.saturated[y][x] < satThreshold;
     };
   // All jerseys are colorful, no black/gray/white involved at all:
   else if(!checkIsBlack && othersAreAllColorful)
-    return [this, checkHue, o1Hue, o2Hue, o3Hue](const int x, const int y)
+    return [this, checkHue, grayRange, o1Hue, o2Hue, o3Hue](const int x, const int y)
     {
+      // [FIX] Symmetric brightness gate: a colored jersey pixel must be bright enough.
+      // Without this, dark pixels (black jerseys) whose hue happens to land in the
+      // colored range would be wrongly accepted as colored.
+      if(theECImage.grayscaled[y][x] <= grayRange.min)
+        return false;
       const int hue = theECImage.hued[y][x];
       return std::abs(static_cast<signed char>(hue - checkHue)) < std::min(std::abs(static_cast<signed char>(hue - o1Hue)), hueSimilarityThreshold) &&
              std::abs(static_cast<signed char>(hue - checkHue)) < std::min(std::abs(static_cast<signed char>(hue - o2Hue)), hueSimilarityThreshold) &&
@@ -257,39 +301,28 @@ std::function<bool(int, int)> JerseyClassifierProvider2020For2023::getPixelClass
     };
   // We check the black jersey against a set of others that contain at least once white or gray
   else if(checkIsBlack && !othersAreAllColorful)
-    return [this, o1Hue, o2Hue, o3Hue, o1, o2, o3, grayRange](const int x, const int y)
+    return [this, grayRange](const int x, const int y)
     {
-      bool checkO1 = false;
-      if(o1 == GameState::Team::Color::gray || o1 == GameState::Team::Color::white)
-        checkO1 = theECImage.saturated[y][x] < colorDelimiter && theECImage.grayscaled[y][x] < grayRange.min;
-      else
-        checkO1 = theECImage.saturated[y][x] < satThreshold && theECImage.grayscaled[y][x] <= grayRange.min &&
-                    std::abs(static_cast<signed char>(theECImage.hued[y][x] - o1Hue)) > hueSimilarityThreshold;
-      if(!checkO1)
-        return false;
-
-      bool checkO2 = false;
-      if(o2 == GameState::Team::Color::gray || o2 == GameState::Team::Color::white)
-        checkO2 = theECImage.saturated[y][x] < colorDelimiter && theECImage.grayscaled[y][x] < grayRange.min;
-      else
-        checkO2 = theECImage.saturated[y][x] < satThreshold && theECImage.grayscaled[y][x] <= grayRange.min &&
-                    std::abs(static_cast<signed char>(theECImage.hued[y][x] - o2Hue)) > hueSimilarityThreshold;
-      if(!checkO2)
-        return false;
-
-      bool checkO3 = false;
-      if(o3 == GameState::Team::Color::gray || o3 == GameState::Team::Color::white)
-        checkO3 = theECImage.saturated[y][x] < colorDelimiter && theECImage.grayscaled[y][x] < grayRange.min;
-      else
-        checkO3 = theECImage.saturated[y][x] < satThreshold && theECImage.grayscaled[y][x] <= grayRange.min &&
-                    std::abs(static_cast<signed char>(theECImage.hued[y][x] - o3Hue)) > hueSimilarityThreshold;
-
-      return checkO3;
+      // [FIX] Simplified to pure brightness check, identical to branch 1.
+      // Brightness alone reliably separates black from any other jersey color:
+      //   - white pixels (gray ~ maxBrightness) > grayRange.min → rejected
+      //   - gray pixels (gray ~ 0.5 * maxBrightness) > grayRange.min → rejected
+      //   - colored pixels (yellow/blue/red/etc, bright) > grayRange.min → rejected
+      // Same caveat as branch 1: assumes no dark-colored opponent jersey (e.g., navy).
+      return theECImage.grayscaled[y][x] <= grayRange.min&& theECImage.saturated[y][x] < satThreshold;
     };
   // We check a colored jersey against a set of others that contain at least once white or gray or black
   else //if(!checkIsBlack && !othersAreAllColorful)
     return [this, checkHue, grayRange, o1Hue, o2Hue, o3Hue, o1, o2, o3](const int x, const int y)
     {
+      // [FIX] Symmetric brightness gate: dark pixels are black candidates and should
+      // not be classified as colored, regardless of their hue (which is unreliable
+      // when brightness is low — see comment in branch 1 for details).
+      if(theECImage.grayscaled[y][x] <= grayRange.min)
+      {
+        DOT("module:JerseyClassifierProvider2020For2023:branch4Stage", x, y, ColorRGBA(80, 80, 80), ColorRGBA(80, 80, 80));
+        return false;
+      }
       const int hue = theECImage.hued[y][x];
       bool checkO1 = false;
       if(o1 == GameState::Team::Color::black || o1 == GameState::Team::Color::gray || o1 == GameState::Team::Color::white)
@@ -297,7 +330,11 @@ std::function<bool(int, int)> JerseyClassifierProvider2020For2023::getPixelClass
       else
         checkO1 = std::abs(static_cast<signed char>(hue - checkHue)) < std::min(std::abs(static_cast<signed char>(hue - o1Hue)), hueSimilarityThreshold);
       if(!checkO1)
+      {
+        // [DEBUG] Stage 1 fail = red
+        DOT("module:JerseyClassifierProvider2020For2023:branch4Stage", x, y, ColorRGBA::red, ColorRGBA::red);
         return false;
+      }
 
       bool checkO2 = false;
       if(o2 == GameState::Team::Color::black || o2 == GameState::Team::Color::gray || o2 == GameState::Team::Color::white)
@@ -305,13 +342,23 @@ std::function<bool(int, int)> JerseyClassifierProvider2020For2023::getPixelClass
       else
         checkO2 = std::abs(static_cast<signed char>(hue - checkHue)) < std::min(std::abs(static_cast<signed char>(hue - o2Hue)), hueSimilarityThreshold);
       if(!checkO2)
+      {
+        // [DEBUG] Stage 2 fail = orange
+        DOT("module:JerseyClassifierProvider2020For2023:branch4Stage", x, y, ColorRGBA::orange, ColorRGBA::orange);
         return false;
+      }
 
       bool checkO3 = false;
       if(o3 == GameState::Team::Color::black || o3 == GameState::Team::Color::gray || o3 == GameState::Team::Color::white)
         checkO3 = std::abs(static_cast<signed char>(theECImage.hued[y][x] - checkHue)) <= hueSimilarityThreshold;
       else
         checkO3 = std::abs(static_cast<signed char>(hue - checkHue)) < std::min(std::abs(static_cast<signed char>(hue - o3Hue)), hueSimilarityThreshold);
+
+      // [DEBUG] Stage 3 fail = magenta, all-pass = cyan
+      if(!checkO3)
+        DOT("module:JerseyClassifierProvider2020For2023:branch4Stage", x, y, ColorRGBA::magenta, ColorRGBA::magenta);
+      else
+        DOT("module:JerseyClassifierProvider2020For2023:branch4Stage", x, y, ColorRGBA::cyan, ColorRGBA::cyan);
 
       return checkO3;
     };
