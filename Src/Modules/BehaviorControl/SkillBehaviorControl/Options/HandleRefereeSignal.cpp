@@ -20,7 +20,7 @@
  * in the right place.
  */
 option((SkillBehaviorControl) HandleRefereeSignal,
-       defs((float)(2800.f) upperImageBorderAtHeight, /**< The height to look at (in mm). */
+       load((float)(2800.f) upperImageBorderAtHeight, /**< The height to look at (in mm). */
             (float)(2400.f) upperImageBorderAtHeightStandby, /**< The height to look at in standby (in mm). */
             (float)(515.f) assumedCameraHeight, /**< The assumed height of the camera above ground (in mm). */
             (Rangef)({1200.f, 9000.f}) distanceRange, /**< The distance range for this option to become active during kick-in. */
