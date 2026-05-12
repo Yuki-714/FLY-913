@@ -318,11 +318,11 @@ std::function<bool(int, int)> JerseyClassifierProvider2020For2023::getPixelClass
       // [FIX] Symmetric brightness gate: dark pixels are black candidates and should
       // not be classified as colored, regardless of their hue (which is unreliable
       // when brightness is low — see comment in branch 1 for details).
-      if(theECImage.grayscaled[y][x] <= grayRange.min)
-      {
-        DOT("module:JerseyClassifierProvider2020For2023:branch4Stage", x, y, ColorRGBA(80, 80, 80), ColorRGBA(80, 80, 80));
-        return false;
-      }
+ //     if(theECImage.grayscaled[y][x] <= grayRange.min)
+ //     {
+  //      DOT("module:JerseyClassifierProvider2020For2023:branch4Stage", x, y, ColorRGBA(80, 80, 80), ColorRGBA(80, 80, 80));
+  //      return false;
+//      }
       const int hue = theECImage.hued[y][x];
       bool checkO1 = false;
       if(o1 == GameState::Team::Color::black || o1 == GameState::Team::Color::gray || o1 == GameState::Team::Color::white)
