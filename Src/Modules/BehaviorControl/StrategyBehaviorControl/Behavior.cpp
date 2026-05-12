@@ -1045,7 +1045,7 @@ const Agent* Behavior::determineActiveAgent(Agent& self, const std::vector<const
   // the ball.
   const auto canBeActive = [&](const Agent& agent, bool wasActive, bool ballNeeded) -> bool
   {
-    if(agent.position == Tactic::Position::goalkeeper && wasActive && theLibDemo.isOneVsOneDemoActive)
+    if(agent.position == Tactic::Position::goalkeeper && wasActive)
     {
       return (
         ballInGoalkeeperArea(theFieldBall.recentBallPositionOnField(), wasActive) ||

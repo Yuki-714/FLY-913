@@ -179,8 +179,9 @@ option((SkillBehaviorControl) InterceptBall,
   {
     transition
     {
+      //-250.f, 250.f->-350f下同
       if(allowGetUp && state_time > 2000 &&
-         !(between<float>(theFieldInterceptBall.intersectionPositionWithOwnYAxis.y(), -250.f, 250.f) &&
+         !(between<float>(theFieldInterceptBall.intersectionPositionWithOwnYAxis.y(), -300.f, 300.f) &&
            theFieldBall.ballWasSeen(300) &&
            between<float>(theFieldInterceptBall.timeUntilIntersectsOwnYAxis, 0.1f, 3.5f)))
         goto targetStand;
@@ -199,7 +200,7 @@ option((SkillBehaviorControl) InterceptBall,
     transition
     {
       if(allowGetUp && state_time > 2000 &&
-         !(between<float>(theFieldInterceptBall.intersectionPositionWithOwnYAxis.y(), -250.f, 250.f) &&
+         !(between<float>(theFieldInterceptBall.intersectionPositionWithOwnYAxis.y(), -300.f, 300.f) &&
            theFieldBall.ballWasSeen(300) &&
            between<float>(theFieldInterceptBall.timeUntilIntersectsOwnYAxis, 0.1f, 3.5f)))
         goto targetStand;

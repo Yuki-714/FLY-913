@@ -162,7 +162,7 @@ impl ControlMessage {
             SideMapping::HomeDefendsLeftGoal => [Side::Home, Side::Away],
             SideMapping::HomeDefendsRightGoal => [Side::Away, Side::Home],
         };
-        let hide_kicking_side =20252 !to_monitor
+        let hide_kicking_side = !to_monitor
             && params.competition.hide_kicking_side
             && game.phase != Phase::PenaltyShootout
             && ((game.state == State::Ready
